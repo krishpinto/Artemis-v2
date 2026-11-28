@@ -34,6 +34,12 @@ strangers, a 60-second demo, people who vouch for it. Not download counts.
   and file issues.
 - Success metric: 10 issues from strangers + 3 people who would vouch for it.
 
+## Marketplace (parallel track)
+- Turn any Docker Hub image into a deployable Artemis recipe: `artemis search`,
+  `artemis add`, `artemis recipes`, and a Mission Control Marketplace page.
+- Design, recipe format and next steps (sharing, stacks, community index):
+  [marketplace.md](./marketplace.md).
+
 ## Non-goals for this track
 - No monorepo restructure, no control API daemon, no Compose provider, no
   policy/audit engine, no dashboard rewrite. Those live in `architecture.md`

@@ -1,0 +1,10 @@
+{
+  "architecture": "amd64",
+  "os": "linux",
+  "config": {
+    "ExposedPorts": { "1025/tcp": {}, "8025/tcp": {}, "1110/tcp": {}, "53/udp": {} },
+    "Env": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "MP_DATA_FILE=/data/mailpit.db"],
+    "Entrypoint": ["/mailpit"],
+    "Volumes": { "/data": {} }
+  }
+}

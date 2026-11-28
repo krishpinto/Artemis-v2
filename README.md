@@ -50,6 +50,7 @@ npx artemis-cli status     # see what's running + connection strings
 npx artemis-cli connect    # port-forward all services to localhost
 npx artemis-cli ui         # open the Mission Control web dashboard
 npx artemis-cli down       # tear everything down
+npx artemis-cli help       # all commands and options
 ```
 
 Or install globally for shorter commands:
@@ -74,7 +75,33 @@ Run `artemis ui` to open a local dashboard at `http://localhost:4000`:
 - **PostgreSQL** — browse tables and run SQL queries in the browser
 - **Redis** — browse keys, view values by type, add and delete keys
 - **MongoDB** — browse collections and inspect documents as JSON
+- **Marketplace** — search Docker Hub and save any image as a recipe
 - **Docs** — copy-paste connection snippets for Node.js, Python, Prisma, Mongoose
+
+---
+
+## Marketplace — any Docker Hub image as a service
+
+Need Mailpit, Meilisearch, Keycloak, or your team's own image? Turn it into an
+Artemis **recipe** and it deploys like a built-in: same TUI, same
+port-forwarding, same Mission Control.
+
+```bash
+artemis search mailpit           # find images on Docker Hub
+artemis add axllent/mailpit      # inspect the image and save a recipe
+artemis                          # pick it under "Custom" and launch
+artemis recipes                  # list, show, export or remove your recipes
+```
+
+`artemis add` reads the image's exposed ports, volumes and digest straight from
+Docker Hub (no Docker needed for that step) and picks local ports that don't
+clash with anything else. Override anything with `--port [local:]container`,
+`--env NAME=value`, `--volume /path`, `--id` and `--name`.
+
+Recipes are plain JSON in `~/.artemis/recipes/`. They hold data only, never
+commands, and each one links back to its image on Docker Hub. You can also
+browse and add images from **Mission Control → Marketplace**. See
+[docs/marketplace.md](docs/marketplace.md) for the format and roadmap.
 
 ---
 

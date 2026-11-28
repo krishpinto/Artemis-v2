@@ -1,0 +1,25 @@
+{
+  "count": 53661,
+  "next": "https://hub.docker.com/v2/search/repositories/?page=2&page_size=2&query=postgres",
+  "previous": "",
+  "results": [
+    {
+      "repo_name": "postgres",
+      "short_description": "The PostgreSQL object-relational database system provides reliability and data integrity.",
+      "star_count": 15060,
+      "pull_count": 12758068632,
+      "repo_owner": "",
+      "is_automated": false,
+      "is_official": true
+    },
+    {
+      "repo_name": "axllent/mailpit",
+      "short_description": "An email and SMTP testing tool with API for developers",
+      "star_count": 123,
+      "pull_count": 253242624,
+      "repo_owner": "",
+      "is_automated": false,
+      "is_official": false
+    }
+  ]
+}

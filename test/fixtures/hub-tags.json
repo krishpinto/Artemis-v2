@@ -1,0 +1,19 @@
+{
+  "count": 231,
+  "next": "https://hub.docker.com/v2/repositories/axllent/mailpit/tags?ordering=last_updated&page=2&page_size=2",
+  "previous": null,
+  "results": [
+    {
+      "name": "edge",
+      "full_size": 16849963,
+      "last_updated": "2026-11-28T04:54:03.528711Z",
+      "media_type": "application/vnd.oci.image.index.v1+json",
+      "digest": "sha256:2f69b2c54940d5365c001b2c65421b6eb6693dcea90e31a3a3ef3123748c542a",
+      "images": [
+        { "architecture": "amd64", "os": "linux", "variant": null, "digest": "sha256:4e52361ab67bf819537caa6a66471d1715840ac12e66aa228e82ca83a803a763" },
+        { "architecture": "arm64", "os": "linux", "variant": "v8", "digest": "sha256:a562204bf189bd56a9a85be47c441877bcfa87400600aa035d95e7fe0042da65" },
+        { "architecture": "unknown", "os": "unknown", "variant": null, "digest": "sha256:65913ba4e7e1d16cad23bdb47a4a5ea426e4b7d9a9ab9ed449824b0dd719169c" }
+      ]
+    }
+  ]
+}

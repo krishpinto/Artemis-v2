@@ -6,8 +6,7 @@ import { Box, Text } from 'ink';
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { SERVICE_CATALOG } from '../services/catalog.js';
+import { getForwards } from '../services/forwards.js';
 
 // Find the web/ folder relative to wherever this CLI is installed.
 // process.argv[1] = full path to dist/cli.js
@@ -23,19 +22,8 @@ function openBrowser(url) {
   opener.on('error', () => {});
 }
 
-// Standard local ports for port-forwarding.
-// Each entry is an array so multi-port services (MinIO, RabbitMQ) can forward all their ports.
-const PORT_MAP = {
-  postgres:   [{ local: 5432,  remote: 5432  }],
-  redis:      [{ local: 6379,  remote: 6379  }],
-  mongodb:    [{ local: 27017, remote: 27017 }],
-  mysql:      [{ local: 3306,  remote: 3306  }],
-  minio:      [{ local: 9000,  remote: 9000  }, { local: 9001, remote: 9001 }],
-  prometheus: [{ local: 9090,  remote: 9090  }],
-  grafana:    [{ local: 3000,  remote: 3000  }],
-  rabbitmq:   [{ local: 5672,  remote: 5672  }, { local: 15672, remote: 15672 }],
-};
-
+// Local port-forward mappings live in services/forwards.js (shared with `artemis connect`).
+// Built-in connection strings for the forwarded ports. Recipes bring their own.
 const FORWARDED_STRINGS = {
   postgres:   'postgresql://postgres:artemis@localhost:5432/artemis',
   redis:      'redis://localhost:6379',
@@ -47,10 +35,17 @@ const FORWARDED_STRINGS = {
   rabbitmq:   'amqp://artemis:artemis@localhost:5672',
 };
 
-export default function Done({ results }) {
+export default function Done({ results, services }) {
   const deployed   = results.filter(r => r.status === 'deployed');
   const failed     = results.filter(r => r.status === 'failed');
-  const getService = (id) => SERVICE_CATALOG.find(s => s.id === id);
+  // services = the entries chosen in ServiceSelector (built-ins and recipes)
+  const getService = (id) => services.find(s => s.id === id);
+
+  // Connection strings to show: the forwarded built-in string, or every string a recipe declares
+  const connectionLines = (service) =>
+    !service.custom && FORWARDED_STRINGS[service.id]
+      ? [FORWARDED_STRINGS[service.id]]
+      : service.connectionStrings;
 
   // Port-forward status per service
   const [fwdStatus, setFwdStatus] = useState(
@@ -86,8 +81,9 @@ export default function Done({ results }) {
 
     function startForward(result) {
       if (cancelled) return;
-      const ports = PORT_MAP[result.id];
-      if (!ports) return;
+      const service = getService(result.id);
+      const ports = service ? getForwards(service) : [];
+      if (ports.length === 0) return;
 
       setFwdStatus(prev => ({ ...prev, [result.id]: 'starting' }));
 
@@ -206,7 +202,6 @@ export default function Done({ results }) {
             const service = getService(result.id);
             if (!service) return null;
             const status = fwdStatus[result.id];
-            const cs = FORWARDED_STRINGS[result.id] || service.connectionStrings[0];
             return (
               <Box key={result.id} flexDirection="column" marginBottom={1}>
                 <Box>
@@ -215,9 +210,11 @@ export default function Done({ results }) {
                   {status === 'live'     && <Text color="green">  🟢 live</Text>}
                   {status === 'starting' && <Text color="yellow">  ⏳ waiting for pod...</Text>}
                 </Box>
-                <Box paddingLeft={5}>
-                  <Text color="cyan">{cs}</Text>
-                </Box>
+                {connectionLines(service).map(line => (
+                  <Box key={line} paddingLeft={5}>
+                    <Text color="cyan">{line}</Text>
+                  </Box>
+                ))}
               </Box>
             );
           })}

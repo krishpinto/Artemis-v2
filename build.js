@@ -6,8 +6,29 @@
 
 import * as esbuild from 'esbuild';
 import { readFileSync } from 'fs';
+import { SERVICE_CATALOG } from './src/services/catalog.js';
+import { BUILTIN_FORWARDS } from './src/services/forwards.js';
+import { BUILTIN_RESERVED } from './web/lib/recipes.mjs';
 
 const { version } = JSON.parse(readFileSync('./package.json', 'utf8'));
+
+// Drift check: web/lib/recipes.mjs keeps its own list of built-in ids and local
+// ports (Mission Control can't import src/). Fail the build if they disagree
+// with the catalog, so a new built-in can't silently collide with user recipes.
+{
+  const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+  const catalogIds   = SERVICE_CATALOG.map(s => s.id);
+  const forwardIds   = Object.keys(BUILTIN_FORWARDS);
+  const forwardPorts = Object.values(BUILTIN_FORWARDS).flat().map(f => f.local);
+  const problems = [];
+  if (!sameSet(catalogIds, forwardIds))            problems.push('src/services/forwards.js BUILTIN_FORWARDS ids ≠ catalog ids');
+  if (!sameSet(catalogIds, BUILTIN_RESERVED.ids))  problems.push('web/lib/recipes.mjs BUILTIN_RESERVED.ids ≠ catalog ids');
+  if (!sameSet(forwardPorts, BUILTIN_RESERVED.localPorts)) problems.push('web/lib/recipes.mjs BUILTIN_RESERVED.localPorts ≠ BUILTIN_FORWARDS ports');
+  if (problems.length) {
+    console.error(`Built-in service lists are out of sync:\n  - ${problems.join('\n  - ')}`);
+    process.exit(1);
+  }
+}
 
 await esbuild.build({
   entryPoints: ['src/index.js'],

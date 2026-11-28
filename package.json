@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node build.js",
+    "test": "node --test test/*.test.js",
     "prepublishOnly": "node build.js",
     "dev": "npm run build && node dist/cli.js",
     "status": "npm run build && node dist/cli.js status",

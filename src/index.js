@@ -1,7 +1,8 @@
 // index.js — The entry point. This is the first file that runs when you type "artemis".
 //
 // It handles two things:
-//   1. Sub-commands: "artemis status", "artemis down", "artemis connect", "artemis ui"
+//   1. Sub-commands: "artemis status", "artemis down", "artemis connect", "artemis ui",
+//      and the Marketplace commands "artemis search", "artemis add", "artemis recipes"
 //   2. Default: renders the full TUI via Ink's render() function
 
 import { render } from 'ink';
@@ -13,7 +14,9 @@ import React from 'react';
 import App from './app.jsx';
 import { createK8sClient } from './k8s/client.js';
 import { teardownService } from './k8s/deploy.js';
-import { SERVICE_CATALOG } from './services/catalog.js';
+import { loadCatalog } from './services/registry.js';
+import { getForwards } from './services/forwards.js';
+import { runAdd, runRecipes, runSearch } from './commands/marketplace.js';
 import chalk from 'chalk';
 
 // __dirname isn't available in ESM — this is the standard workaround.
@@ -24,17 +27,57 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // process.argv contains all command-line arguments.
 // argv[0] = "node", argv[1] = path to this file, argv[2] = the sub-command (if any)
 const subcommand = process.argv[2];
+const subArgs    = process.argv.slice(3);
+
+const HELP = `
+  ${chalk.cyan.bold('artemis')} ${chalk.gray(`v${__APP_VERSION__}`)} — local dev infrastructure on Kubernetes
+
+  ${chalk.white('artemis')}                      launch the TUI and deploy services
+  ${chalk.white('artemis status')}               what's running + connection strings
+  ${chalk.white('artemis connect')}              port-forward everything to localhost
+  ${chalk.white('artemis ui')}                   open Mission Control (http://localhost:4000)
+  ${chalk.white('artemis down')}                 tear everything down
+
+  ${chalk.cyan('Marketplace')} ${chalk.gray('— turn any Docker Hub image into a service')}
+  ${chalk.white('artemis search <query>')}       search Docker Hub
+  ${chalk.white('artemis add <image[:tag]>')}    save an image as a recipe
+      ${chalk.gray('--port [local:]container  --env NAME=value  --volume /path  --size 1Gi')}
+      ${chalk.gray('--id <id>  --name <name>  --no-volume  --no-inspect  --force')}
+  ${chalk.white('artemis recipes')}              list your recipes
+  ${chalk.white('artemis recipes show|export|remove <id>')}
+`;
+
+// ── "artemis help" ───────────────────────────────────────────────────────────
+if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
+  console.log(HELP);
+  process.exit(0);
+}
+
+// ── Marketplace: "artemis search" / "artemis add" / "artemis recipes" ────────
+// Docker Hub search and recipe management. See docs/marketplace.md.
+else if (subcommand === 'search') {
+  await runSearch(subArgs);
+  process.exit(0);
+}
+else if (subcommand === 'add') {
+  await runAdd(subArgs);
+  process.exit(0);
+}
+else if (subcommand === 'recipes') {
+  await runRecipes(subArgs);
+  process.exit(0);
+}
 
 // ── "artemis status" ─────────────────────────────────────────────────────────
 // Checks which Artemis services are currently deployed and prints connection strings.
 // No TUI needed — just print and exit.
-if (subcommand === 'status') {
+else if (subcommand === 'status') {
   const { coreV1Api, appsV1Api } = createK8sClient();
 
   console.log(chalk.cyan('\n  🚀 ARTEMIS — mission status\n'));
 
   let found = false;
-  for (const service of SERVICE_CATALOG) {
+  for (const service of loadCatalog()) {
     try {
       // Try to read the Deployment for this service
       // If it throws, the service isn't deployed
@@ -68,7 +111,7 @@ else if (subcommand === 'down') {
 
   console.log(chalk.yellow('\n  🔴 Aborting mission — tearing down all services...\n'));
 
-  for (const service of SERVICE_CATALOG) {
+  for (const service of loadCatalog()) {
     try {
       await teardownService(clients, 'default', service);
       console.log(chalk.green(`  ✓ ${service.name} removed`));
@@ -88,39 +131,31 @@ else if (subcommand === 'down') {
 else if (subcommand === 'connect') {
   const { appsV1Api } = createK8sClient();
 
-  // Port mappings: localPort → k8s service name and container port
-  const PORT_FORWARDS = [
-    { service: 'postgres',   localPort: 5432,  remotePort: 5432  },
-    { service: 'redis',      localPort: 6379,  remotePort: 6379  },
-    { service: 'mongodb',    localPort: 27017, remotePort: 27017 },
-    { service: 'mysql',      localPort: 3306,  remotePort: 3306  },
-    { service: 'minio',      localPort: 9000,  remotePort: 9000  },
-    { service: 'prometheus', localPort: 9090,  remotePort: 9090  },
-    { service: 'grafana',    localPort: 3000,  remotePort: 3000  },
-    { service: 'rabbitmq',   localPort: 5672,  remotePort: 5672  },
-  ];
-
   console.log(chalk.cyan('\n  🛰️  ARTEMIS — opening mission control\n'));
 
   const active = [];
 
-  for (const pf of PORT_FORWARDS) {
+  // Built-ins and recipes alike: local ports come from services/forwards.js
+  for (const service of loadCatalog()) {
+    const forwards = getForwards(service);
+    if (forwards.length === 0) continue;
     try {
       // Check if this service is deployed
       await appsV1Api.readNamespacedDeployment({
-        name: `artemis-${pf.service}`,
+        name: `artemis-${service.id}`,
         namespace: 'default',
       });
 
-      // Start kubectl port-forward as a background process
+      // Start one kubectl port-forward per service, covering all of its ports
       const proc = spawn('kubectl', [
         'port-forward',
-        `svc/artemis-${pf.service}-svc`,
-        `${pf.localPort}:${pf.remotePort}`,
+        `svc/artemis-${service.id}-svc`,
+        ...forwards.map(f => `${f.local}:${f.remote}`),
       ], { stdio: 'pipe' });
 
-      active.push({ ...pf, proc });
-      console.log(chalk.green(`  ✓ ${pf.service.padEnd(12)} → localhost:${pf.localPort}`));
+      active.push({ id: service.id, proc });
+      const locals = forwards.map(f => `localhost:${f.local}`).join(', ');
+      console.log(chalk.green(`  ✓ ${service.id.padEnd(12)} → ${locals}`));
     } catch {
       // Service not deployed — skip
     }

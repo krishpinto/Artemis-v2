@@ -15,10 +15,15 @@ import {
   Flame,
   BarChart2,
   Rabbit,
+  Boxes,
+  Store,
 } from "lucide-react";
 
+type NavItem = { href: string; label: string; icon: React.ElementType; section?: string };
+type ServiceStatus = { id: string; name: string; status: string; custom?: boolean };
+
 // Maps service id from /api/services → the nav item href
-const SERVICE_NAV: Record<string, { href: string; label: string; icon: React.ElementType; section?: string }> = {
+const SERVICE_NAV: Record<string, NavItem> = {
   postgres:   { href: "/postgres",   label: "PostgreSQL", icon: Database,       section: "Databases"     },
   redis:      { href: "/redis",      label: "Redis",      icon: Layers                                    },
   mongodb:    { href: "/mongodb",    label: "MongoDB",    icon: Leaf                                      },
@@ -31,7 +36,7 @@ const SERVICE_NAV: Record<string, { href: string; label: string; icon: React.Ele
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const [onlineIds, setOnlineIds] = useState<string[]>([]);
+  const [online, setOnline] = useState<ServiceStatus[]>([]);
 
   // Poll /api/services every 10s to keep sidebar in sync with what's actually running
   useEffect(() => {
@@ -39,7 +44,7 @@ export default function Sidebar() {
       try {
         const data = await fetch("/api/services").then(r => r.json());
         if (Array.isArray(data)) {
-          setOnlineIds(data.filter((s: { status: string }) => s.status === "online").map((s: { id: string }) => s.id));
+          setOnline(data.filter((s: ServiceStatus) => s.status === "online"));
         }
       } catch { /* silently ignore — sidebar just won't show services */ }
     }
@@ -48,13 +53,15 @@ export default function Sidebar() {
     return () => clearInterval(interval);
   }, []);
 
-  // Build the visible nav: always show Dashboard + Docs, show service pages only if online
-  const serviceItems = onlineIds
-    .map(id => SERVICE_NAV[id])
-    .filter(Boolean);
+  // Build the visible nav: always show Dashboard, Marketplace + Docs, show service pages only if online.
+  // Built-ins have dedicated pages; user recipes share the generic /services/[id] page.
+  const serviceItems: NavItem[] = [
+    ...online.filter(s => !s.custom).map(s => SERVICE_NAV[s.id]).filter(Boolean),
+    ...online.filter(s => s.custom).map(s => ({ href: `/services/${s.id}`, label: s.name, icon: Boxes, section: "Custom" })),
+  ];
 
   // Group service items by section header
-  const grouped: { section?: string; href: string; label: string; icon: React.ElementType }[] = [];
+  const grouped: NavItem[] = [];
   const seenSections = new Set<string>();
 
   for (const item of serviceItems) {
@@ -133,8 +140,20 @@ export default function Sidebar() {
           </p>
         )}
 
-        {/* Docs — always visible */}
+        {/* Marketplace + Docs — always visible */}
         <div className="mt-auto pt-2 border-t border-gray-100">
+          <Link
+            href="/marketplace"
+            className={cn(
+              "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors",
+              pathname === "/marketplace"
+                ? "bg-blue-50 text-blue-600 font-medium border-l-2 border-blue-600 rounded-l-none pl-[10px]"
+                : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+            )}
+          >
+            <Store className="w-4 h-4 shrink-0" />
+            Marketplace
+          </Link>
           <Link
             href="/docs"
             className={cn(

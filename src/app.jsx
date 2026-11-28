@@ -72,7 +72,7 @@ export default function App() {
         />
       )}
 
-      {screen === 'done' && <Done results={results} />}
+      {screen === 'done' && <Done results={results} services={services} />}
     </Box>
   );
 }

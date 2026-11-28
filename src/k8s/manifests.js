@@ -126,7 +126,9 @@ export function makeService(service) {
     name: p.name ?? `port-${i}`,
     port: p.containerPort,       // port inside the cluster (other pods use this)
     targetPort: p.containerPort, // port on the container itself
-    nodePort: p.nodePort,        // port on your localhost — this is what you connect to
+    // Port on your localhost. Built-ins pin it so connection strings never change;
+    // user recipes leave it out and Kubernetes picks a free one (they use port-forward).
+    ...(p.nodePort && { nodePort: p.nodePort }),
     protocol: 'TCP',
   }));
 

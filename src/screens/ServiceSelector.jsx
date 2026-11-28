@@ -1,7 +1,7 @@
 // ServiceSelector.jsx — The interactive service picker.
 //
 // What it does:
-//   1. Lists all services from catalog.js
+//   1. Lists the built-in services from catalog.js, then the user's recipes
 //   2. User navigates with ↑↓, toggles selection with Space, confirms with Enter
 //   3. Calls onDone(selectedServices) with the array of chosen service configs
 //
@@ -9,9 +9,15 @@
 
 import React, { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import { SERVICE_CATALOG } from '../services/catalog.js';
+import { loadCatalogWithIssues } from '../services/registry.js';
 
 export default function ServiceSelector({ onDone }) {
+  // Built-ins first, then the user's recipes (artemis add / Mission Control Marketplace).
+  // Loaded once per screen; invalid recipe files are reported inline, not on stderr,
+  // so they don't corrupt Ink's output.
+  const [{ catalog, invalid }] = useState(() => loadCatalogWithIssues());
+  const firstCustom = catalog.findIndex(s => s.custom);
+
   const [cursor, setCursor]   = useState(0);
   // selected is a Set of service IDs — Set makes toggle O(1) and deduplication automatic
   const [selected, setSelected] = useState(new Set());
@@ -22,12 +28,12 @@ export default function ServiceSelector({ onDone }) {
     }
 
     if (key.downArrow) {
-      setCursor(c => Math.min(SERVICE_CATALOG.length - 1, c + 1));
+      setCursor(c => Math.min(catalog.length - 1, c + 1));
     }
 
     if (input === ' ') {
       // Space toggles the service under the cursor
-      const id = SERVICE_CATALOG[cursor].id;
+      const id = catalog[cursor].id;
       setSelected(prev => {
         const next = new Set(prev);
         // If already selected → remove it. If not → add it.
@@ -45,16 +51,16 @@ export default function ServiceSelector({ onDone }) {
       if (selected.size === 0) return;
 
       // Filter the full catalog down to just the selected services, preserving order
-      const chosen = SERVICE_CATALOG.filter(s => selected.has(s.id));
+      const chosen = catalog.filter(s => selected.has(s.id));
       onDone(chosen);
     }
 
     // 'a' selects or deselects all services at once
     if (input === 'a') {
-      if (selected.size === SERVICE_CATALOG.length) {
+      if (selected.size === catalog.length) {
         setSelected(new Set()); // all selected → deselect all
       } else {
-        setSelected(new Set(SERVICE_CATALOG.map(s => s.id))); // select all
+        setSelected(new Set(catalog.map(s => s.id))); // select all
       }
     }
   });
@@ -69,12 +75,20 @@ export default function ServiceSelector({ onDone }) {
       </Box>
 
       {/* Service list */}
-      {SERVICE_CATALOG.map((service, i) => {
+      {catalog.map((service, i) => {
         const isActive   = i === cursor;
         const isSelected = selected.has(service.id);
 
         return (
-          <Box key={service.id} marginBottom={0}>
+          <Box key={service.id} flexDirection="column">
+          {/* Section header before the first user recipe */}
+          {i === firstCustom && (
+            <Box marginTop={1}>
+              <Text color="cyan">  Custom</Text>
+              <Text color="gray">  — your recipes from the Marketplace</Text>
+            </Box>
+          )}
+          <Box marginBottom={0}>
             {/* Cursor */}
             <Text color="cyan">{isActive ? '› ' : '  '}</Text>
 
@@ -93,8 +107,25 @@ export default function ServiceSelector({ onDone }) {
               <Text color="gray">{service.description}</Text>
             )}
           </Box>
+          </Box>
         );
       })}
+
+      {/* Recipe hints: how to add more, and any recipe files that were skipped */}
+      {firstCustom === -1 && (
+        <Box marginTop={1}>
+          <Text color="gray">
+            {'  Need more? '}<Text color="white">{'artemis add <image>'}</Text> turns any Docker Hub image into a service.
+          </Text>
+        </Box>
+      )}
+      {invalid.length > 0 && (
+        <Box marginTop={1}>
+          <Text color="yellow">
+            {`  ⚠ ${invalid.length} recipe${invalid.length > 1 ? 's' : ''} skipped — run `}<Text color="white">artemis recipes list</Text> for details
+          </Text>
+        </Box>
+      )}
 
       {/* Footer: confirm hint */}
       <Box marginTop={1}>
